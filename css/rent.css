@@ -50,3 +50,8 @@
   .re-rent-bar__end{margin-left:0;width:100%;justify-content:space-between}
   .re-rent-buy{padding:1.5rem}
 }
+
+/* Search and min-height controls in the fleet bar */
+.re-rent-bar .re-sort .re-input{width:11rem;min-width:0}
+.re-rent-bar .re-sort input[type="search"]{width:13rem}
+@media(max-width:575px){.re-rent-bar .re-sort{flex:1 1 100%}.re-rent-bar .re-sort .re-input{flex:1;width:auto}}

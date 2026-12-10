@@ -94,3 +94,63 @@ The sync also reads the six Rentease categories that make up the Rent menu on th
 "Machines for rent" list on the rent page. To show a new rental machine on the website,
 publish it in the right Rentease category in Odoo; the next hourly sync picks it up.
 If a rental category can't be read, the current rental file is kept unchanged.
+
+## Near-real-time updates without an API key (js/sync-watch.js)
+
+The site also ships `js/sync-watch.js`, a tiny same-origin watcher that makes
+deployed syncs appear on open pages **without a reload**:
+
+- Every 60 s it fetches `js/sync-version.json` (written by `sync_odoo.py` on
+  every run). Same origin — no CORS, no API key.
+- When the timestamp changes, it re-fetches `products-data.js`,
+  `rentals-data.js` and `news-data.js` with `cache: 'no-store'` and swaps the
+  arrays in place, then fires `re:odata` so Buy/Rent/News re-render instantly.
+- If anything fails it does nothing — visitors keep the last good data.
+
+End-to-end timing for a publish/unpublish in Odoo:
+GitHub sync (~every 5 min, GitHub may delay) → data files pushed → GitHub Pages
+deploys (~1 min) → watcher picks it up on the visitor's next check (≤60 s).
+Total roughly **6–8 minutes**. Visitors who don't have the page open get it on
+their next visit.
+
+Note: browsers can't read Odoo's shop pages directly (CORS), which is why the
+watcher reads *our own* synced files instead — the GitHub sync remains the only
+thing that talks to Odoo.
+
+## Fast sync: Cloudflare Worker (~1 minute, still no API key)
+
+`tools/odoo-worker.js` is a Cloudflare Worker that does the same scraping as
+`sync_odoo.py`, but runs **every minute** on Cloudflare's cron and serves the
+result as JSON. `js/sync-watch.js` polls it every 20 s, so a publish or
+unpublish in Odoo appears on open pages in roughly **1–2 minutes** — versus
+6–8 minutes for the GitHub-only path (which keeps running as a backup).
+
+Deploy (all in the browser, no wrangler/Node/SSH):
+
+1. dash.cloudflare.com → **Workers & Pages → Create → "Hello World" → Deploy**.
+2. Open the worker → **Edit code** → delete everything → paste the contents of
+   `tools/odoo-worker.js` → **Deploy**.
+3. **Settings → Bindings → Add → KV Namespace** → create `re-world-cache`,
+   binding name must be `RE_KV` → Save.
+4. **Settings → Triggers → Cron Triggers → Add** → schedule `* * * * *`.
+5. Copy the `https://<name>.<subdomain>.workers.dev` URL and paste it into
+   `js/sync-watch.js` → `WORKER_URL` (top of the file) → commit.
+
+Endpoints the worker exposes:
+
+- `GET /api/version` — tiny `{synced_at, products, rentals, news}` stamp.
+- `GET /api/catalog` — full `{products, rentals, news}` JSON for the site.
+- `GET /api/refresh` — force a re-sync now (manual sync option; returns a
+  summary). Handy for testing: open it in a browser after publishing in Odoo.
+- `GET /health` — liveness check.
+
+How it stays safe and cheap:
+
+- Only Odoo's **public** pages are read — identical to what `sync_odoo.py` does.
+- Product detail pages are cached in KV; they're only re-fetched for new
+  products, name/image changes, or once every 24 h.
+- KV is only written when the catalog actually changed.
+- The same safety checks apply: too few products or a >50% drop aborts the
+  update and the previous catalog stays live.
+- If the worker is unreachable, `sync-watch.js` silently falls back to the
+  GitHub file sync — the site never breaks.

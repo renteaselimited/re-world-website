@@ -50,13 +50,27 @@
 
   // Products live in js/products-data.js (edit them with admin.html).
   // A draft saved in admin.html replaces them in that browser only, so it can be checked before publishing.
+  // Drafts expire after 24h so stale local data can never hide Odoo publish/unpublish changes.
   const DRAFT_KEY = "re-world:products-draft";
+  const DRAFT_AT_KEY = DRAFT_KEY + ":at";
+  const DRAFT_TTL = 24 * 60 * 60 * 1000;
   const PRODUCTS = (function () {
     try {
-      const draft = JSON.parse(localStorage.getItem(DRAFT_KEY));
-      if (Array.isArray(draft)) { window.__reProductsDraft = true; return draft; }
+      let at = parseInt(localStorage.getItem(DRAFT_AT_KEY) || "0", 10);
+      if (!at) { // draft saved before timestamps existed: give it one grace period, then it expires
+        at = Date.now();
+        try { localStorage.setItem(DRAFT_AT_KEY, String(at)); } catch (e) { /* ignore */ }
+      }
+      if (Date.now() - at < DRAFT_TTL) {
+        const draft = JSON.parse(localStorage.getItem(DRAFT_KEY));
+        if (Array.isArray(draft)) { window.__reProductsDraft = true; return draft; }
+      } else {
+        try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(DRAFT_AT_KEY); } catch (e) { /* ignore */ }
+      }
     } catch (e) { /* no storage or bad draft: use the published list */ }
-    return Array.isArray(window.RE_PRODUCTS) ? window.RE_PRODUCTS.slice() : [];
+    // No slice(): this stays the same array as window.RE_PRODUCTS so js/sync-watch.js
+    // can refresh it in place when newer data arrives from Odoo.
+    return Array.isArray(window.RE_PRODUCTS) ? window.RE_PRODUCTS : [];
   })();
   PRODUCTS.forEach(function (p) { p.name = p.name || p.id; });
   const byId = function (id) { return PRODUCTS.find(function (p) { return p.id === id; }); };
@@ -150,7 +164,7 @@
     const track = $(".re-ruler__track", fig);
     const out = $(".re-ruler__readout", fig);
     const MAX = 60;
-    const picks = ["RE08ES", "RE12ES", "RE17AJLI", "RE24AJLI", "RE30HY", "RETM36", "RED48AJ", "RED57AJ"].map(byId);
+    const picks = ["RE08ES", "RE12ES", "RE17AJLI", "RE24AJLI", "RE30HY", "RETM36", "RED48AJ", "RED57AJ"].map(byId).filter(function (p) { return p && p.h; });
     let html = "";
     for (let m = 0; m <= MAX; m += 5) {
       const major = m % 10 === 0;
@@ -176,7 +190,8 @@
     });
     track.addEventListener("mouseover", function (e) { const b = e.target.closest(".re-ruler__mark"); if (b) show(byId(b.dataset.id)); });
     track.addEventListener("focusin", function (e) { const b = e.target.closest(".re-ruler__mark"); if (b) show(byId(b.dataset.id)); });
-    show(byId("RETM36"));
+    const def = byId("RETM36") || byId("RE30HY") || picks[0];
+    if (def) show(def);
   });
 
   /* ---------- 6. Lift finder ---------- */
@@ -262,18 +277,32 @@
     const count = $(".re-catalog__count", root);
     const typeBox = $('[data-filter="type"]', root);
     const powerBox = $('[data-filter="power"]', root);
+    const qInput = $('[data-filter="q"]', root);
     const minh = $('select[name="minh"]', root);
     const sort = $('select[name="sort"]', root);
-    const state = { family: "all", types: [], powers: [] };
+    const state = { family: "all", types: [], powers: [], q: "" };
 
-    typeBox.innerHTML = Object.keys(TYPES).map(function (k) {
-      const n = PRODUCTS.filter(function (p) { return p.type === k; }).length;
-      return n ? '<label class="re-check"><input type="checkbox" value="' + k + '"> ' + TYPES[k].label + "<small>" + n + "</small></label>" : "";
-    }).join("");
-    powerBox.innerHTML = Object.keys(POWER).map(function (k) {
-      const n = PRODUCTS.filter(function (p) { return p.power === k; }).length;
-      return '<label class="re-check"><input type="checkbox" value="' + k + '"> ' + POWER[k] + "<small>" + n + "</small></label>";
-    }).join("");
+    const buildFilters = function () {
+      typeBox.innerHTML = Object.keys(TYPES).map(function (k) {
+        const n = PRODUCTS.filter(function (p) { return p.type === k; }).length;
+        return n ? '<label class="re-check"><input type="checkbox" value="' + k + '"> ' + TYPES[k].label + "<small>" + n + "</small></label>" : "";
+      }).join("");
+      powerBox.innerHTML = Object.keys(POWER).map(function (k) {
+        const n = PRODUCTS.filter(function (p) { return p.power === k; }).length;
+        return '<label class="re-check"><input type="checkbox" value="' + k + '"> ' + POWER[k] + "<small>" + n + "</small></label>";
+      }).join("");
+    };
+    buildFilters();
+
+    // Everything a visitor might type: model, full Odoo name, family, type, power, specs.
+    const haystack = function (p) {
+      const parts = [p.name, p.id, p.fullName, p.family, p.description, hLabel(p)];
+      const t = typeOf(p);
+      parts.push(t.label);
+      if (p.power) parts.push(POWER[p.power] || p.power);
+      if (p.extra) Object.keys(p.extra).forEach(function (k) { parts.push(k, p.extra[k]); });
+      return parts.join(" ").toLowerCase();
+    };
 
     const emptyFor = {
       "RE Used": ["Used stock changes every week.", "Tell us the type and height you need and we'll send you this week's list of inspected ex-fleet machines on WhatsApp.", "Get the used list"],
@@ -282,11 +311,13 @@
 
     const render = function () {
       const h = +minh.value;
+      const q = state.q.trim().toLowerCase();
       let list = PRODUCTS.filter(function (p) {
         return (state.family === "all" || p.family === state.family) &&
           (!state.types.length || state.types.indexOf(p.type) !== -1) &&
           (!state.powers.length || state.powers.indexOf(p.power) !== -1) &&
-          (!h || (p.h && p.h >= h));
+          (!h || (p.h && p.h >= h)) &&
+          (!q || haystack(p).indexOf(q) !== -1);
       });
       const s = sort.value;
       list.sort(function (a, b) {
@@ -297,19 +328,29 @@
       });
       count.textContent = list.length + (list.length === 1 ? " machine" : " machines");
       $$("button", tabs).forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.family === state.family)); });
+      const paint = function (html) {
+        grid.innerHTML = html;
+        grid.classList.remove("is-refresh"); void grid.offsetWidth; grid.classList.add("is-refresh");
+        if (window.REFX) window.REFX.scan(grid);
+      };
       if (!list.length) {
         const e = emptyFor[state.family] || ["No machines match those filters.", "Clear a filter, or tell us the job and we'll suggest a machine.", "Ask our team"];
-        grid.innerHTML = '<div class="re-empty"><h3 class="re-h3">' + e[0] + "</h3><p>" + e[1] + '</p><div class="re-actions"><a class="re-btn re-btn--amber" href="' + waLink(e[2] + " (" + state.family + ")") + '" target="_blank" rel="noopener">' + icon("i-chat", "re-ico") + e[2] + ' on WhatsApp</a><a class="re-btn re-btn--line" href="#contact?type=buy">Use the quote form</a></div></div>';
+        paint('<div class="re-empty"><h3 class="re-h3">' + e[0] + "</h3><p>" + e[1] + '</p><div class="re-actions"><a class="re-btn re-btn--amber" href="' + waLink(e[2] + " (" + state.family + ")") + '" target="_blank" rel="noopener">' + icon("i-chat", "re-ico") + e[2] + ' on WhatsApp</a><a class="re-btn re-btn--line" href="#contact?type=buy">Use the quote form</a></div></div>');
         return;
       }
       let html = list.map(productCard).join("");
       if (state.family === "RE Move" || (state.family === "all" && state.types.indexOf("pallet") !== -1)) {
         html += '<div class="re-card re-card--info"><p class="re-eyebrow">Also in RE Move</p><h3 class="re-h3">Forklifts, stackers and duct lifts</h3><p class="re-small">Ask for current models and lead times.</p><a class="re-link" href="#contact?type=buy&amp;equip=RE Move material handling">Ask about RE Move ' + icon("i-arrow", "re-ico") + "</a></div>";
       }
-      grid.innerHTML = html;
+      paint(html);
     };
 
     tabs.addEventListener("click", function (e) { const b = e.target.closest("button"); if (!b) return; state.family = b.dataset.family; render(); });
+    let qTimer;
+    qInput.addEventListener("input", function () {
+      clearTimeout(qTimer);
+      qTimer = setTimeout(function () { state.q = qInput.value; render(); }, 120);
+    });
     root.addEventListener("change", function (e) {
       const t = e.target;
       if (t.dataset.compare) {
@@ -322,7 +363,7 @@
     });
     $('[data-action="clear"]', root).addEventListener("click", function () {
       $$("input", typeBox).concat($$("input", powerBox)).forEach(function (i) { i.checked = false; });
-      minh.value = "0"; state.types = []; state.powers = []; render();
+      minh.value = "0"; state.types = []; state.powers = []; state.q = ""; qInput.value = ""; render();
     });
     function alertOnce(input) {
       const lab = input.closest("label"); const old = lab.lastChild.textContent;
@@ -338,8 +379,11 @@
       $$("input", typeBox).forEach(function (i) { i.checked = state.types.indexOf(i.value) !== -1; });
       $$("input", powerBox).forEach(function (i) { i.checked = false; });
       minh.value = "0";
+      state.q = ""; qInput.value = "";
       render();
     });
+    // Newer product data from Odoo (js/live-data.js): rebuild filters and redraw.
+    window.addEventListener("re:odata", function () { buildFilters(); render(); });
     render();
   });
 
@@ -349,6 +393,7 @@
     const dlg = $("dialog", root);
     const table = $("table", dlg);
     const update = function () {
+      compare.ids = compare.ids.filter(function (id) { return byId(id); }); // drop products unpublished since they were picked
       const on = compare.ids.length > 0;
       root.classList.toggle("is-open", on);
       document.body.classList.toggle("has-compare", on);
@@ -381,7 +426,19 @@
   register("product", function (root) {
     bus.addEventListener("route", function (e) {
       if (e.detail.page !== "product") return;
-      const p = byId(e.detail.params.m) || byId("RETM36");
+      const wanted = e.detail.params.m;
+      const p = wanted ? byId(wanted) : (byId("RETM36") || PRODUCTS[0]);
+      // A specific product that isn't in the data was unpublished in Odoo (or never existed):
+      // show an honest "gone" state instead of silently swapping in a different machine.
+      if (wanted && !p) {
+        document.title = "Product no longer listed | RE World";
+        root.innerHTML = '<section class="re-product"><div class="container"><nav class="re-crumbs" aria-label="Breadcrumb"><a href="#home">Home</a><span>/</span><a href="#buy">Buy</a><span>/</span><span aria-current="page">Product</span></nav>' +
+          '<div class="re-empty"><h2 class="re-h3">This machine is no longer listed.</h2><p>It may have been unpublished or sold. Browse the current range or tell us what you need and we\'ll suggest a machine.</p>' +
+          '<div class="re-actions"><a class="re-btn re-btn--amber" href="#buy">Browse equipment</a><a class="re-btn re-btn--line" href="#contact?type=buy">Ask our team</a></div></div></div></section>';
+        if (window.REFX) window.REFX.scan(root);
+        return;
+      }
+      if (!p) { root.innerHTML = '<section class="re-product"><div class="container"><p>No products are published yet.</p></div></section>'; return; }
       const t = typeOf(p);
       document.title = p.name + " " + t.label.toLowerCase() + " | RE World";
       const rows = [["Model", p.name + (p.suffix ? " (" + p.suffix + ")" : "")], ["Family", p.family], ["Type", t.label]];
@@ -416,6 +473,7 @@
         (related.length ? '<div class="re-section__head" style="margin-top:4rem"><div><p class="re-eyebrow">Same type</p><h2 class="re-h2">Related machines</h2></div></div><div class="re-grid">' + related.map(productCard).join("") + "</div>" : "") +
         "</div></section>";
       start(root);
+      if (window.REFX) window.REFX.scan(root);
     });
   });
 
@@ -501,6 +559,10 @@
 
   /* ---------- 12c. Home news from the Odoo blog (js/news-data.js) ---------- */
   function renderNews() {
+    if (!renderNews.bound) {
+      renderNews.bound = true;
+      window.addEventListener("re:odata", renderNews); // newer posts from Odoo
+    }
     const row = $("[data-re-news]");
     const posts = Array.isArray(window.RE_NEWS) ? window.RE_NEWS.slice(0, 3) : [];
     if (!row || !posts.length) return; // keep the static cards
@@ -582,6 +644,7 @@
     const params = {};
     (parts[1] || "").split("&").forEach(function (kv) { if (!kv) return; const i = kv.indexOf("="); params[kv.slice(0, i)] = kv.slice(i + 1); });
     $$(".re-page").forEach(function (pg) { pg.hidden = pg !== target; });
+    target.classList.remove("is-enter"); void target.offsetWidth; target.classList.add("is-enter");
     document.title = target.dataset.title || document.title;
     bus.dispatchEvent(new CustomEvent("route", { detail: { page: page, params: params } }));
     applyConfig(target);

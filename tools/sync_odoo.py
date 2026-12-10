@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Copy public data from the Odoo Online website into the static HTML site.
+"""Copy public data from the Odoo website into the static HTML site.
 
     python3 tools/sync_odoo.py                      # uses tools/sync-config.json
     python3 tools/sync_odoo.py --odoo-url https://re-world.odoo.com
     python3 tools/sync_odoo.py --dry-run            # show what would change, write nothing
+    python3 tools/sync_odoo.py --force              # write even if product count dropped
+    python3 tools/sync_odoo.py --verbose           # detailed logging
 
 No API key, no login, no paid Odoo feature: the script reads the same public
 pages any visitor sees (shop categories, product pages, the blog's Atom feed)
@@ -12,6 +14,12 @@ and writes them as data files the HTML site already understands:
     js/products-data.js   -> window.RE_PRODUCTS  (Buy page, product pages, lift finder, compare)
     js/news-data.js       -> window.RE_NEWS      (home page news)
     js/rentals-data.js    -> window.RE_RENTALS   (Rent menu and rental fleet, from the Rentease categories)
+
+Publish/Unpublish behaviour:
+- Only products with "Is Published" = true in Odoo appear on the site
+- When unpublished in Odoo, the product disappears from the next sync
+- Published products reappear if republished
+- Direct product URLs to unpublished products show "no longer listed" instead of a different product
 
 Safety: if Odoo is unreachable, or returns far fewer products than last time,
 nothing is overwritten and the script exits with an error (exit code 1).
@@ -23,6 +31,7 @@ import argparse
 import datetime as dt
 import html
 import json
+import logging
 import pathlib
 import re
 import sys
@@ -30,16 +39,25 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S"
+)
+log = logging.getLogger(__name__)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "tools" / "sync-config.json"
 PRODUCTS_FILE = ROOT / "js" / "products-data.js"
 NEWS_FILE = ROOT / "js" / "news-data.js"
 RENTALS_FILE = ROOT / "js" / "rentals-data.js"
-USER_AGENT = "RE-World-site-sync/1.0 (+https://www.re-world.com)"
-PRODUCT_PATH = re.compile(r"^/shop/(?:[^/?#]+/)?([a-z0-9-]+-(\d+))/?$", re.I)  # /shop/<slug>-<id> or /shop/<categ>/<slug>-<id>
+VERSION_FILE = ROOT / "js" / "sync-version.json"  # For cache busting
+USER_AGENT = "RE-World-site-sync/2.0 (+https://www.re-world.com)"
+PRODUCT_PATH = re.compile(r"^/shop/(?:[^/?#]+/)?([a-z0-9-]+-(\d+))/?$", re.I)
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
@@ -175,15 +193,20 @@ class Fetcher:
     def __init__(self, base_url, timeout):
         self.base = base_url.rstrip("/")
         self.timeout = timeout
+        self.failures = []
 
     def absolute(self, path):
         return urllib.parse.urljoin(self.base + "/", path.lstrip("/")) if not path.startswith("http") else path
 
     def get(self, path):
         request = urllib.request.Request(self.absolute(path), headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xml"})
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            charset = response.headers.get_content_charset() or "utf-8"
-            return response.read().decode(charset, errors="replace")
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                charset = response.headers.get_content_charset() or "utf-8"
+                return response.read().decode(charset, errors="replace")
+        except Exception as e:
+            self.failures.append((path, str(e)))
+            raise
 
 
 def product_ref(href):
@@ -232,8 +255,16 @@ def page_links(doc, category_path):
 
 def read_family(fetcher, family, max_pages):
     first = parse_html(fetcher.get(family["url"]))
-    docs = [first] + [parse_html(fetcher.get(path)) for path in page_links(first, family["url"])[: max_pages - 1]]
+    pages = page_links(first, family["url"])
+    # Read all pages up to max_pages - 1 (first page is already loaded)
+    docs = [first]
+    for i, path in enumerate(pages[: max_pages - 1]):
+        try:
+            docs.append(parse_html(fetcher.get(path)))
+        except Exception as e:
+            log.warning(f"Failed to load page {i+2} for {family['name']}: {e}")
     items = [item for doc in docs for item in read_listing(doc)]
+    log.info(f"  {family['name']}: {len(items)} products ({len(docs)} pages)")
     return [{**item, "family": family["name"]} for item in items]
 
 
@@ -363,13 +394,14 @@ def read_rentals(fetcher, config, base_url):
             listed = read_family(fetcher, category, config["max_pages_per_family"])
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             failures.append(category["name"])
-            print(f"  Rent: {category['name']:<17} FAILED: {exc}", file=sys.stderr)
+            log.error(f"Rent: {category['name']:<17} FAILED: {exc}")
             continue
         for item in listed:
             if item["slug"] not in seen:
                 seen.add(item["slug"])
                 rentals.append(to_rental(item, category, base_url))
-        print(f"  Rent: {category['name']:<17} {len(listed):>4} machines")
+        if not failures:
+            log.info(f"  Rent: {category['name']:<17} {len(listed):>4} machines")
     return rentals, failures
 
 
@@ -400,17 +432,27 @@ def write_js(path, variable, data, comment):
     tmp.replace(path)  # atomic: the site never sees a half-written file
 
 
+def write_version():
+    """Write a version file for cache busting - browsers will pick up new data when this changes."""
+    stamp = dt.datetime.now(dt.timezone.utc).isoformat()
+    VERSION_FILE.write_text(json.dumps({"synced_at": stamp, "version": "2.0"}), encoding="utf-8")
+
+
 def main():
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--odoo-url", default=config["odoo_url"], help="Odoo website address (default from sync-config.json)")
     parser.add_argument("--dry-run", action="store_true", help="read Odoo and report, but write nothing")
     parser.add_argument("--force", action="store_true", help="write even if far fewer products than last time")
+    parser.add_argument("--verbose", "-v", action="store_true", help="detailed logging")
     args = parser.parse_args()
+
+    if args.verbose:
+        log.setLevel(logging.DEBUG)
 
     base = args.odoo_url.rstrip("/")
     fetcher = Fetcher(base, config["request_timeout_seconds"])
-    print(f"Reading {base} ...")
+    log.info(f"Reading {base} ...")
 
     # 1. Products listed in each family (category) page
     items, failures = {}, []
@@ -419,17 +461,16 @@ def main():
             listed = read_family(fetcher, family, config["max_pages_per_family"])
             for item in listed:
                 items.setdefault(item["slug"], item)
-            print(f"  {family['name']:<9} {len(listed):>4} products")
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             failures.append(family["name"])
-            print(f"  {family['name']:<9} FAILED: {exc}", file=sys.stderr)
+            log.error(f"  {family['name']:<9} FAILED: {exc}")
 
     # 2. Each product page (description, specs, photos)
     def load_page(item):
         try:
             return item["slug"], read_product_page(parse_html(fetcher.get(item["path"])))
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            print(f"  product page failed ({item['path']}): {exc}", file=sys.stderr)
+            log.warning(f"  product page failed ({item['path']}): {exc}")
             return item["slug"], None
 
     with ThreadPoolExecutor(max_workers=config["parallel_requests"]) as pool:
@@ -443,38 +484,45 @@ def main():
     news = None
     try:
         news = read_news(fetcher.get(config["blog_feed"]), config["news_limit"])
-        print(f"  News      {len(news):>4} posts")
+        log.info(f"  News: {len(news):>4} posts")
     except (urllib.error.URLError, TimeoutError, OSError, ET.ParseError) as exc:
-        print(f"  News FAILED: {exc} (keeping the current news file)", file=sys.stderr)
+        log.error(f"  News FAILED: {exc} (keeping the current news file)")
 
     # 5. Safety checks before overwriting anything
     before = previous_count(PRODUCTS_FILE)
     if len(products) < config["min_products"]:
-        sys.exit(f"Only {len(products)} products read from Odoo; keeping the current files. Is {base} reachable?")
+        log.error(f"Only {len(products)} products read from Odoo; keeping the current files. Is {base} reachable?")
+        sys.exit(1)
     if before and len(products) < before * (1 - config["max_drop_ratio"]) and not args.force:
-        sys.exit(f"Product count fell from {before} to {len(products)}; keeping the current files. Re-run with --force if this is intended.")
+        log.error(f"Product count fell from {before} to {len(products)}; keeping the current files. Re-run with --force if this is intended.")
+        sys.exit(1)
 
     if failures and not args.force:
-        sys.exit(f"Could not read: {', '.join(failures)}; keeping the current files so no products disappear.")
+        log.error(f"Could not read: {', '.join(failures)}; keeping the current files so no products disappear.")
+        sys.exit(1)
 
     rentals_ok = not rent_failures and len(rentals) >= config.get("min_rentals", 1)
     before_rentals = previous_count(RENTALS_FILE)
     if rentals_ok and before_rentals and len(rentals) < before_rentals * (1 - config["max_drop_ratio"]) and not args.force:
-        print(f"Rental count fell from {before_rentals} to {len(rentals)}; keeping the current rental file.", file=sys.stderr)
+        log.warning(f"Rental count fell from {before_rentals} to {len(rentals)}; keeping the current rental file.")
         rentals_ok = False
     elif not rentals_ok:
-        print("Rental categories incomplete; keeping the current rental file.", file=sys.stderr)
+        log.warning("Rental categories incomplete; keeping the current rental file.")
 
     if args.dry_run:
-        print(f"Dry run: would write {len(products)} products, {len(rentals)} rental machines and {len(news or [])} news posts.")
+        log.info(f"Dry run: would write {len(products)} products, {len(rentals)} rental machines and {len(news or [])} news posts.")
         return
+
+    # Write files
     if rentals_ok:
         write_js(RENTALS_FILE, "RE_RENTALS", rentals, "RE World: the Rentease rental fleet (Rent menu and rent page).")
     write_js(PRODUCTS_FILE, "RE_PRODUCTS", products, "RE World: products shown on the website (Buy, product pages, lift finder, compare).")
     if news is not None:
         write_js(NEWS_FILE, "RE_NEWS", news, "RE World: latest posts from the Odoo blog, shown on the home page.")
-    print(f"Wrote {len(products)} products" + (f", {len(rentals)} rental machines" if rentals_ok else "") +
-          (f" and {len(news)} news posts." if news is not None else "."))
+    write_version()
+
+    log.info(f"Wrote {len(products)} products" + (f", {len(rentals)} rental machines" if rentals_ok else "") +
+              (f" and {len(news)} news posts." if news is not None else "."))
 
 
 if __name__ == "__main__":

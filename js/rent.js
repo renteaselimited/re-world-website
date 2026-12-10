@@ -41,6 +41,15 @@
   const fleetCode = (m) => (/^RENT/.test(m.id) ? m.id : "");
   const quoteName = (m) => m.name + (fleetCode(m) ? ` (${fleetCode(m)})` : "");
 
+  // Everything a visitor might type: name, fleet code, category, power, boom type, height.
+  const haystack = (m) => {
+    const c = category(m.cat) || CATEGORIES[0];
+    const parts = [m.name, m.id, fleetCode(m), c.label, c.one, m.h ? `${m.h} m` : ""];
+    if (m.power) parts.push(POWER[m.power] || m.power);
+    if (m.boom) parts.push(BOOM[m.boom] || m.boom, `${BOOM[m.boom] || ""} boom`.trim());
+    return parts.join(" ").toLowerCase();
+  };
+
   function summary(key) {
     const list = inCategory(key);
     if (!list.length) return "Ask for availability";
@@ -84,16 +93,20 @@
   function mountFleet(root) {
     const tabs = $("[data-rent-tabs]", root);
     const powerBox = $("[data-rent-power]", root);
+    const qInput = $("[data-rent-q]", root);
+    const minhSel = $("[data-rent-minh]", root);
     const boomSel = $("[data-rent-boom]", root);
     const sortSel = $("[data-rent-sort]", root);
     const grid = $("[data-rent-grid]", root);
     const count = $("[data-rent-count]", root);
-    const state = { cat: "all", powers: [], boom: "", sort: "h-asc" };
+    const state = { cat: "all", powers: [], boom: "", sort: "h-asc", q: "", minh: 0 };
 
-    tabs.innerHTML = [`<button type="button" role="tab" data-cat="all">All<small>${FLEET.length}</small></button>`]
-      .concat(CATEGORIES.filter((c) => inCategory(c.key).length).map((c) =>
-        `<button type="button" role="tab" data-cat="${c.key}">${c.label}<small>${inCategory(c.key).length}</small></button>`))
-      .join("");
+    const buildTabs = () => {
+      tabs.innerHTML = [`<button type="button" role="tab" data-cat="all">All<small>${FLEET.length}</small></button>`]
+        .concat(CATEGORIES.filter((c) => inCategory(c.key).length).map((c) =>
+          `<button type="button" role="tab" data-cat="${c.key}">${c.label}<small>${inCategory(c.key).length}</small></button>`))
+        .join("");
+    };
 
     const scope = () => (state.cat === "all" ? FLEET : inCategory(state.cat));
 
@@ -108,9 +121,13 @@
     }
 
     function render() {
+      const q = state.q.trim().toLowerCase();
+      const minH = +minhSel.value || 0;
       const list = scope().filter((m) =>
         (!state.powers.length || state.powers.includes(m.power)) &&
-        (!state.boom || m.boom === state.boom));
+        (!state.boom || m.boom === state.boom) &&
+        (!minH || (m.h && m.h >= minH)) &&
+        (!q || haystack(m).includes(q)));
       list.sort((a, b) => {
         if (state.sort === "name") return a.name.localeCompare(b.name);
         if (!a.h !== !b.h) return a.h ? -1 : 1;
@@ -119,12 +136,24 @@
       $$("button", tabs).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cat === state.cat)));
       const c = category(state.cat);
       count.textContent = `${list.length} ${list.length === 1 ? "machine" : "machines"}${c ? " · " + c.label.toLowerCase() : ""}`;
+      const paint = (html) => {
+        grid.innerHTML = html;
+        grid.classList.remove("is-refresh"); void grid.offsetWidth; grid.classList.add("is-refresh");
+        if (window.REFX) window.REFX.scan(grid);
+      };
       if (!list.length) {
         const what = c ? c.one.toLowerCase() : "machine";
-        grid.innerHTML = `<div class="re-empty"><h3 class="re-h3">No ${esc(what)}s match those filters.</h3><p>Clear a filter, or tell us the job and we'll suggest a machine from the fleet.</p><a class="re-btn re-btn--amber" href="#contact?type=rent${c ? "&equip=" + encodeURIComponent(c.one) : ""}">Ask for availability</a></div>`;
+        paint(`<div class="re-empty"><h3 class="re-h3">No ${esc(what)}s match those filters.</h3><p>Clear a filter, or tell us the job and we'll suggest a machine from the fleet.</p><a class="re-btn re-btn--amber" href="#contact?type=rent${c ? "&equip=" + encodeURIComponent(c.one) : ""}">Ask for availability</a></div>`);
         return;
       }
-      grid.innerHTML = list.map(card).join("");
+      paint(list.map(card).join(""));
+    }
+
+    // Rebuild tabs/filters and redraw — used at start and when Odoo sends newer data.
+    function refresh() {
+      buildTabs();
+      drawPowerFilter();
+      render();
     }
 
     function setCategory(key) {
@@ -146,9 +175,19 @@
     });
     boomSel.addEventListener("change", () => { state.boom = boomSel.value; render(); });
     sortSel.addEventListener("change", () => { state.sort = sortSel.value; render(); });
-    $("[data-rent-clear]", root).addEventListener("click", () => {
-      state.powers = []; state.boom = ""; boomSel.value = ""; drawPowerFilter(); render();
+    minhSel.addEventListener("change", () => { state.minh = +minhSel.value || 0; render(); });
+    let qTimer;
+    qInput.addEventListener("input", () => {
+      clearTimeout(qTimer);
+      qTimer = setTimeout(() => { state.q = qInput.value; render(); }, 120);
     });
+    $("[data-rent-clear]", root).addEventListener("click", () => {
+      state.powers = []; state.boom = ""; state.q = ""; state.minh = 0;
+      boomSel.value = ""; qInput.value = ""; minhSel.value = "0";
+      drawPowerFilter(); render();
+    });
+    // Newer fleet data from Odoo (js/live-data.js): refresh counts, tabs and the list.
+    window.addEventListener("re:odata", () => { fillSummaries(); refresh(); });
     // a photo Odoo can't serve falls back to the line drawing
     grid.addEventListener("error", (e) => {
       const img = e.target;
@@ -162,7 +201,7 @@
       if ((cat || "all") !== state.cat) setCategory(cat || "all");
     };
     window.addEventListener("hashchange", fromHash);
-    setCategory("all");
+    refresh();
     fromHash();
   }
 

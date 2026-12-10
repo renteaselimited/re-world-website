@@ -383,12 +383,15 @@
     if (!params || !root) return;
     root.onclick = null;
     root.onchange = null;
-    if (params.q) return viewSearch(params.q);
-    const machine = machineByKey(params.m);
-    if (!machine) return viewMachines();
-    const section = machine.sections.find((s) => s.id === params.s);
-    if (!section) return viewMachine(machine);
-    viewSection(machine, section, params.n);
+    if (params.q) viewSearch(params.q);
+    else {
+      const machine = machineByKey(params.m);
+      const section = machine && machine.sections.find((s) => s.id === params.s);
+      if (!machine) viewMachines();
+      else if (!section) viewMachine(machine);
+      else viewSection(machine, section, params.n);
+    }
+    if (window.REFX) window.REFX.scan(root);
   }
 
   function init() {

@@ -406,6 +406,7 @@
       <div class="row g-4">
         <aside class="col-lg-3">
           <form class="re-filters" onsubmit="return false" aria-label="Filter equipment">
+            <fieldset><legend>Search</legend><input class="re-input" type="search" data-filter="q" placeholder="Model, type or keyword" autocomplete="off"></fieldset>
             <fieldset><legend>Machine type</legend><div data-filter="type"></div></fieldset>
             <fieldset><legend>Power</legend><div data-filter="power"></div></fieldset>
             <fieldset>
@@ -486,6 +487,14 @@
       </div>
       <div class="re-tabs-family re-rent-tabs" role="tablist" aria-label="Rental category" data-rent-tabs></div>
       <form class="re-rent-bar" onsubmit="return false" aria-label="Filter rental machines">
+        <label class="re-sort">Search
+          <input class="re-input" type="search" data-rent-q placeholder="Model or keyword" autocomplete="off">
+        </label>
+        <label class="re-sort">Min height
+          <select class="re-input" data-rent-minh>
+            <option value="0">Any height</option><option value="10">10 m or more</option><option value="16">16 m or more</option><option value="20">20 m or more</option><option value="28">28 m or more</option><option value="35">35 m or more</option><option value="45">45 m or more</option>
+          </select>
+        </label>
         <div class="re-rent-bar__power" data-rent-power aria-label="Power"></div>
         <label class="re-sort">Boom
           <select class="re-input" data-rent-boom>
@@ -1072,10 +1081,12 @@
 
 <script src="js/products-data.js"></script>
 <script src="js/news-data.js"></script>
+<script src="js/fx.js"></script>
 <script src="js/main.js"></script>
 <script src="js/re-parts-data.js"></script>
 <script src="js/parts.js"></script>
 <script src="js/rentals-data.js"></script>
 <script src="js/rent.js"></script>
+<script src="js/sync-watch.js"></script>
 </body>
 </html>

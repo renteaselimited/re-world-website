@@ -6,8 +6,44 @@
       "url": "/shop/category/relift-59"
     },
     {
+      "name": "RELift - Boom",
+      "url": "/shop/category/relift-boom-lift-67"
+    },
+    {
+      "name": "RELift - Scissor",
+      "url": "/shop/category/relift-scissor-lift-71"
+    },
+    {
+      "name": "RELift - Vertical",
+      "url": "/shop/category/relift-vertical-lift-74"
+    },
+    {
+      "name": "RELift - Spider",
+      "url": "/shop/category/relift-spider-lift-72"
+    },
+    {
+      "name": "RELift - Truck Mounted",
+      "url": "/shop/category/relift-truck-mounted-lift-81"
+    },
+    {
       "name": "RE Move",
-      "url": "/shop/category/re-move-86"
+      "url": "/shop/category/relift-59"
+    },
+    {
+      "name": "RE Move - Pallet Truck",
+      "url": "/shop/category/relift-pallet-truck-70"
+    },
+    {
+      "name": "RE Move - Forklift",
+      "url": "/shop/category/relift-forklift-69"
+    },
+    {
+      "name": "RE Move - Stacker",
+      "url": "/shop/category/relift-stacker-lift-73"
+    },
+    {
+      "name": "RE Move - Duct Lift",
+      "url": "/shop/category/relift-duct-lift-87"
     },
     {
       "name": "RE Weld",
@@ -15,16 +51,32 @@
     },
     {
       "name": "RE Power",
-      "url": "/shop/category/re-power-solutions-83"
+      "url": "/shop/category/e-power-station-84"
     },
     {
       "name": "RE Used",
       "url": "/shop/category/re-used-58"
+    },
+    {
+      "name": "RE Used - Boom",
+      "url": "/shop/category/re-used-boom-lift-63"
+    },
+    {
+      "name": "RE Used - Scissor",
+      "url": "/shop/category/re-used-scissor-lift-64"
+    },
+    {
+      "name": "RE Used - Vertical",
+      "url": "/shop/category/re-used-vertical-lift-66"
+    },
+    {
+      "name": "RE Used - Spider",
+      "url": "/shop/category/re-used-spider-lift-65"
     }
   ],
   "blog_feed": "/blog/resources-32/feed",
   "news_limit": 6,
-  "max_pages_per_family": 20,
+  "max_pages_per_family": 50,
   "request_timeout_seconds": 30,
   "parallel_requests": 4,
   "min_products": 5,

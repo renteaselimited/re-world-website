@@ -532,3 +532,26 @@ body.has-compare .re-wa{bottom:92px}
 
 /* ---------- No sideways scrolling on phones (grid gutters, off-canvas menu) ---------- */
 html,body{overflow-x:clip}
+
+/* ---------- motion layer (js/fx.js) ----------
+   Elements get .re-fx from JS, then .is-in when they scroll into view.
+   Without JS (or with reduced motion) everything stays fully visible. */
+.re-motion .re-fx{opacity:0;transform:translateY(16px);transition:opacity .55s ease var(--re-d,0ms),transform .55s cubic-bezier(.2,.7,.2,1) var(--re-d,0ms)}
+.re-motion .re-fx.is-in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.re-motion .re-fx{opacity:1;transform:none;transition:none}}
+
+/* Page transition when the hash router switches pages */
+@keyframes re-page-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.re-page.is-enter{animation:re-page-in .38s cubic-bezier(.2,.7,.2,1) both}
+
+/* Slight lift on interactive tiles — layout unchanged, shadow only */
+.re-card{transition:background .15s,transform .2s ease,box-shadow .2s ease}
+.re-card:hover{transform:translateY(-3px);box-shadow:0 16px 32px -20px rgba(58,57,57,.45)}
+.re-fam{transition:background .15s,transform .2s ease}
+.re-fam:hover{transform:translateY(-2px)}
+.re-dealer,.re-pt-machine,.re-pt-diagram{transition:background .15s,transform .2s ease}
+.re-dealer:hover,.re-pt-machine:hover,.re-pt-diagram:hover{transform:translateY(-2px)}
+
+/* Filtered grids settle in softly when the list re-renders */
+@keyframes re-grid-in{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}
+.re-grid.is-refresh{animation:re-grid-in .3s ease both}
