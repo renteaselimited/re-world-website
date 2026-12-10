@@ -1,0 +1,66 @@
+{
+  "odoo_url": "https://rentease-international-llp1.odoo.com",
+  "families": [
+    {
+      "name": "RELift",
+      "url": "/shop/category/relift-59"
+    },
+    {
+      "name": "RE Move",
+      "url": "/shop/category/re-move-86"
+    },
+    {
+      "name": "RE Weld",
+      "url": "/shop/category/re-weld-60"
+    },
+    {
+      "name": "RE Power",
+      "url": "/shop/category/re-power-solutions-83"
+    },
+    {
+      "name": "RE Used",
+      "url": "/shop/category/re-used-58"
+    }
+  ],
+  "blog_feed": "/blog/resources-32/feed",
+  "news_limit": 6,
+  "max_pages_per_family": 20,
+  "request_timeout_seconds": 30,
+  "parallel_requests": 4,
+  "min_products": 5,
+  "max_drop_ratio": 0.5,
+  "rent_page": "/rentals",
+  "rent_categories": [
+    {
+      "key": "boom",
+      "name": "Boom Lift",
+      "url": "/shop/category/rentease-boom-lift-75"
+    },
+    {
+      "key": "scissor",
+      "name": "Scissor Lift",
+      "url": "/shop/category/rentease-scissor-lift-78"
+    },
+    {
+      "key": "vertical",
+      "name": "Vertical Lift",
+      "url": "/shop/category/rentease-vertical-lift-77"
+    },
+    {
+      "key": "spider",
+      "name": "Spider Lift",
+      "url": "/shop/category/rentease-spider-lift-79"
+    },
+    {
+      "key": "deck",
+      "name": "Deck Rider Lift",
+      "url": "/shop/category/rentease-deck-rider-76"
+    },
+    {
+      "key": "climber",
+      "name": "Mast Climber Lift",
+      "url": "/shop/category/rentease-mast-climber-88"
+    }
+  ],
+  "min_rentals": 5
+}
