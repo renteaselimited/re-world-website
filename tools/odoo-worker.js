@@ -39,13 +39,15 @@ const FAMILIES = [
   { name: "RELift - Vertical", url: "/shop/category/relift-vertical-lift-74" },
   { name: "RELift - Spider", url: "/shop/category/relift-spider-lift-72" },
   { name: "RELift - Truck Mounted", url: "/shop/category/relift-truck-mounted-lift-81" },
-  { name: "RE Move", url: "/shop/category/relift-59" },
+  { name: "RE Move", url: "/shop/category/re-move-86" },
   { name: "RE Move - Pallet Truck", url: "/shop/category/relift-pallet-truck-70" },
   { name: "RE Move - Forklift", url: "/shop/category/relift-forklift-69" },
   { name: "RE Move - Stacker", url: "/shop/category/relift-stacker-lift-73" },
   { name: "RE Move - Duct Lift", url: "/shop/category/relift-duct-lift-87" },
   { name: "RE Weld", url: "/shop/category/re-weld-60" },
   { name: "RE Power", url: "/shop/category/e-power-station-84" },
+  { name: "RE Power", url: "/shop/category/re-power-solutions-83" },
+  { name: "RE Parts", url: "/shop/category/re-parts-61" },
   { name: "RE Used", url: "/shop/category/re-used-58" },
   { name: "RE Used - Boom", url: "/shop/category/re-used-boom-lift-63" },
   { name: "RE Used - Scissor", url: "/shop/category/re-used-scissor-lift-64" },
@@ -230,23 +232,27 @@ function readListing(html) {
 }
 
 function pageLinks(html, categoryPath) {
-  const pages = new Set();
+  // Highest page number linked (Odoo shows '... 47' — linked pages alone skip
+  // the middle ones, so every page up to the highest must be fetched).
+  let highest = 1;
   const prefix = categoryPath.replace(/\/+$/, "") + "/page/";
   RE_PAGE_LINK.lastIndex = 0;
   let m;
   while ((m = RE_PAGE_LINK.exec(html))) {
     try {
       const p = new URL(m[1], ODOO).pathname;
-      if (p.startsWith(prefix)) pages.add(p);
+      const n = parseInt((p.match(/\/page\/(\d+)/) || [0, 0])[1], 10);
+      if (p.startsWith(prefix) && n > highest) highest = n;
     } catch { /* ignore */ }
   }
-  return [...pages].sort((a, b) => (parseInt((a.match(/\/page\/(\d+)/) || [0, 0])[1], 10) - parseInt((b.match(/\/page\/(\d+)/) || [0, 0])[1], 10)));
+  return highest;
 }
 
 async function readFamily(cat) {
   const firstHtml = await fetchText(cat.url);
-  const links = pageLinks(firstHtml, cat.url);
-  const urls = [cat.url, ...links.slice(0, MAX_PAGES - 1)];
+  const total = Math.min(pageLinks(firstHtml, cat.url), MAX_PAGES);
+  const urls = [cat.url];
+  for (let p = 2; p <= total; p++) urls.push(`${cat.url.replace(/\/+$/, "")}/page/${p}`);
   const docs = await pool(urls, BATCH, (u) => fetchText(u).catch(() => null));
   const items = [];
   const seen = new Set();

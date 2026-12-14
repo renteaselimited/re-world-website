@@ -27,7 +27,7 @@
     },
     {
       "name": "RE Move",
-      "url": "/shop/category/relift-59"
+      "url": "/shop/category/re-move-86"
     },
     {
       "name": "RE Move - Pallet Truck",
@@ -54,6 +54,14 @@
       "url": "/shop/category/e-power-station-84"
     },
     {
+      "name": "RE Power",
+      "url": "/shop/category/re-power-solutions-83"
+    },
+    {
+      "name": "RE Parts",
+      "url": "/shop/category/re-parts-61"
+    },
+    {
       "name": "RE Used",
       "url": "/shop/category/re-used-58"
     },
@@ -78,7 +86,7 @@
   "news_limit": 6,
   "max_pages_per_family": 50,
   "request_timeout_seconds": 30,
-  "parallel_requests": 4,
+  "parallel_requests": 8,
   "min_products": 5,
   "max_drop_ratio": 0.5,
   "rent_page": "/rentals",

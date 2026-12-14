@@ -245,24 +245,29 @@ def read_listing(doc):
 
 
 def page_links(doc, category_path):
-    pages = set()
+    """Highest page number linked from a category page (Odoo shows '... 47',
+    so linked pages alone skip the middle ones — fetch every page up to it)."""
+    highest = 1
+    prefix = category_path.rstrip("/") + "/page/"
     for link in doc.find_all(tag_is("a")):
         path = urllib.parse.urlparse(link.get("href")).path
-        if path.startswith(category_path.rstrip("/") + "/page/"):
-            pages.add(path)
-    return sorted(pages, key=lambda p: int(re.search(r"/page/(\d+)", p).group(1)))
+        if path.startswith(prefix):
+            match = re.search(r"/page/(\d+)", path)
+            if match:
+                highest = max(highest, int(match.group(1)))
+    return highest
 
 
 def read_family(fetcher, family, max_pages):
     first = parse_html(fetcher.get(family["url"]))
-    pages = page_links(first, family["url"])
-    # Read all pages up to max_pages - 1 (first page is already loaded)
+    total = min(page_links(first, family["url"]), max_pages)
     docs = [first]
-    for i, path in enumerate(pages[: max_pages - 1]):
+    for page in range(2, total + 1):
+        path = f"{family['url'].rstrip('/')}/page/{page}"
         try:
             docs.append(parse_html(fetcher.get(path)))
         except Exception as e:
-            log.warning(f"Failed to load page {i+2} for {family['name']}: {e}")
+            log.warning(f"Failed to load page {page} for {family['name']}: {e}")
     items = [item for doc in docs for item in read_listing(doc)]
     log.info(f"  {family['name']}: {len(items)} products ({len(docs)} pages)")
     return [{**item, "family": family["name"]} for item in items]
