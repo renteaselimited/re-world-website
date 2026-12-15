@@ -406,14 +406,15 @@ main:focus{outline:none}
 @media(max-width:575px){.re-guides details>div{padding-left:0}}
 
 /* ---------- services ---------- */
-.re-svc{display:grid;grid-template-columns:minmax(200px,1fr) 2fr auto;gap:2rem;padding:2rem 0;border-bottom:1px solid var(--re-line);align-items:start}
+.re-svc{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,2fr) 200px;gap:2rem;padding:2rem 0;border-bottom:1px solid var(--re-line);align-items:start}
 .re-svc:first-child{border-top:2px solid var(--re-ink)}
 .re-svc .re-eyebrow{margin-bottom:.4rem}
 .re-svc__body p{max-width:60ch}
 .re-svc:target{background:linear-gradient(90deg,rgba(202,32,38,.14),transparent 60%)}
 .re-svc.is-flash{animation:re-flash 1.6s ease}
 @keyframes re-flash{0%{background:rgba(202,32,38,.28)}100%{background:transparent}}
-@media(max-width:991px){.re-svc{grid-template-columns:1fr;gap:.75rem}}
+.re-svc__cta{justify-self:end}
+@media(max-width:991px){.re-svc{grid-template-columns:1fr;gap:.75rem}.re-svc__cta{justify-self:start}}
 
 /* ---------- dealers ---------- */
 .re-dealer-search{display:grid;gap:.75rem;margin-bottom:1.5rem}

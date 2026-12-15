@@ -98,7 +98,10 @@
   function start(root) {
     $$("[data-re]", root).forEach(function (el) {
       const fn = registry[el.dataset.re];
-      if (fn && !el.__reStarted) { el.__reStarted = true; fn(el); }
+      if (!fn || el.__reStarted) return;
+      el.__reStarted = true;
+      try { fn(el); }
+      catch (err) { console.error("RE World: could not start the " + el.dataset.re + " block", err); } // one broken block must not stop the rest
     });
   }
   const bus = new EventTarget();
@@ -154,7 +157,8 @@
     const onScroll = function () { header.classList.toggle("is-scrolled", window.scrollY > 8); };
     window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
     bus.addEventListener("route", function (e) {
-      const map = { buy: 0, product: 0, parts: 0, rent: 1, services: 2, dealers: 3, safety: 4, about: 5 };
+      // Index of each header item: 0 Buy, 1 Rent, 2 Services, 3 Depots, 4 Safety, 5 Careers, 6 Company
+      const map = { buy: 0, product: 0, parts: 0, rent: 1, services: 2, dealers: 3, safety: 4, careers: 5, about: 6 };
       $$(".re-nav__item", header).forEach(function (li, i) { li.classList.toggle("is-active", map[e.detail.page] === i); });
     });
   });
@@ -234,7 +238,7 @@
         list.map(function (p, i) {
           return '<li><a class="re-pick' + (i === 0 ? " re-pick--first" : "") + '" href="#product?m=' + p.id + '">' +
             (i === 0 ? '<span class="re-pick__tag">Closest fit</span>' : '<span class="re-pick__tag">Also fits</span>') +
-            icon(typeOf(p).icon) + "<strong>" + esc(p.name) + "</strong><span>" + typeOf(p).label + " · " + hLabel(p) + " · " + (POWER[p.power] || "") + "</span></a></li>";
+            icon(typeOf(p).icon) + "<strong>" + esc(p.name) + "</strong><span>" + [typeOf(p).label, hLabel(p), POWER[p.power]].filter(Boolean).join(" · ") + "</span></a></li>";
         }).join("") + "</ul>";
     };
     form.addEventListener("input", run);
@@ -558,6 +562,11 @@
   }
 
   /* ---------- 12c. Home news from the Odoo blog (js/news-data.js) ---------- */
+  // Blog summaries open by repeating the post title, which the card already shows.
+  function newsSummary(post) {
+    const s = String(post.summary || "");
+    return post.title && s.indexOf(post.title) === 0 ? s.slice(post.title.length).trim() : s;
+  }
   function renderNews() {
     if (!renderNews.bound) {
       renderNews.bound = true;
@@ -571,7 +580,7 @@
       const date = post.date ? new Date(post.date + "T00:00:00") : null;
       return '<div class="col-md-4"><article class="re-news">' +
         (date ? '<time datetime="' + esc(post.date) + '">' + month.format(date) + "</time>" : "") +
-        '<h3><a href="' + esc(post.url) + '" target="_blank" rel="noopener">' + esc(post.title) + "</a></h3><p>" + esc(post.summary) + "</p></article></div>";
+        '<h3><a href="' + esc(post.url) + '" target="_blank" rel="noopener">' + esc(post.title) + "</a></h3><p>" + esc(newsSummary(post)) + "</p></article></div>";
     }).join("");
   }
 
@@ -629,20 +638,30 @@
       if (p.svc) $("#f-svc", form).value = p.svc;
       if (p.course) $("#f-course", form).value = p.course;
       const msg = $("#f-msg", form);
-      msg.value = p.msg || (type === "rent" && p.model ? "Rental enquiry for " + p.model : "");
+      // A job card on the careers page passes its id, so the application says which role it is for.
+      const job = p.job && (window.RE_CAREERS || []).find(function (j) { return j.id === p.job; });
+      msg.value = p.msg || (job ? "Application for: " + job.title + " (" + job.location + ")" :
+        type === "rent" && p.model ? "Rental enquiry for " + p.model : "");
     });
     setType("buy");
   });
 
   /* ---------- 14. ROUTER — preview only. Odoo serves each page at its own URL. ---------- */
+  // Decode one piece of a link. A malformed %-sequence must not break the page.
+  function unpct(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
   function route() {
-    const raw = decodeURIComponent(location.hash.slice(1)) || "home";
-    const parts = raw.split("?");
-    const page = parts[0];
-    const target = $('.re-page[data-page="' + page + '"]');
+    // Split the address first, then decode each piece, so an encoded "&" or "?" inside a value stays put.
+    const raw = location.hash.slice(1);
+    const cut = raw.indexOf("?");
+    const page = unpct(cut === -1 ? raw : raw.slice(0, cut)) || "home";
+    const target = Array.prototype.find.call($$(".re-page"), function (pg) { return pg.dataset.page === page; });
     if (!target) return; // e.g. #main skip link
     const params = {};
-    (parts[1] || "").split("&").forEach(function (kv) { if (!kv) return; const i = kv.indexOf("="); params[kv.slice(0, i)] = kv.slice(i + 1); });
+    if (cut !== -1) raw.slice(cut + 1).split("&").forEach(function (kv) {
+      if (!kv) return;
+      const i = kv.indexOf("=");
+      params[unpct(i === -1 ? kv : kv.slice(0, i))] = unpct(i === -1 ? "" : kv.slice(i + 1));
+    });
     $$(".re-page").forEach(function (pg) { pg.hidden = pg !== target; });
     target.classList.remove("is-enter"); void target.offsetWidth; target.classList.add("is-enter");
     document.title = target.dataset.title || document.title;
@@ -680,8 +699,10 @@
   /* ---------- 11. Careers page ---------- */
   register("career-filter", function (root) {
     const CAREERS = Array.isArray(window.RE_CAREERS) ? window.RE_CAREERS : [];
-    const jobsGrid = $("[data-career-jobs]", root);
-    const jobCount = $("#career-job-count", root);
+    // The job list and its count sit beside the filter panel, not inside it, so look them up page-wide.
+    const jobsGrid = document.querySelector("[data-career-jobs]");
+    const jobCount = document.getElementById("career-job-count");
+    if (!jobsGrid || !jobCount) return;
     const deptCards = document.querySelectorAll(".re-dept-card");
     const filterInputs = $$("input[name='cdept']", root);
     let currentDept = "";
@@ -730,6 +751,7 @@
     });
 
     renderJobs("");
+    window.addEventListener("re:odata", function () { renderJobs(currentDept); }); // new postings from Odoo
   });
 
   document.addEventListener("DOMContentLoaded", function () {

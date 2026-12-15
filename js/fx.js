@@ -46,8 +46,10 @@
     const target = parseInt(digits, 10);
     // Skip years and small counts; only animate figures with a comma or 5+ digits.
     if (!target || !(raw.includes(",") || digits.length >= 5)) return;
-    const prefix = raw.slice(0, raw.indexOf(digits[0]));
-    const suffix = raw.slice(raw.indexOf(digits[0]) + digits.length);
+    // Keep whatever sits before the first digit and after the last one ("+", "%"). The comma inside
+    // "1,500" must not be counted as a digit, or the suffix picks up a stray "0".
+    const prefix = raw.slice(0, raw.search(/\d/));
+    const suffix = raw.slice(raw.search(/\d\D*$/) + 1);
     const dur = 1100;
     const t0 = performance.now();
     const fmt = (n) => n.toLocaleString("en-IN");

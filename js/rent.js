@@ -196,7 +196,7 @@
     }, true);
 
     const fromHash = () => {
-      const [page, query = ""] = decodeURIComponent(location.hash.slice(1)).split("?");
+      const [page, query = ""] = location.hash.slice(1).split("?"); // URLSearchParams decodes the values
       if (page !== "rent") return;
       const cat = new URLSearchParams(query).get("cat");
       if ((cat || "all") !== state.cat) setCategory(cat || "all");
