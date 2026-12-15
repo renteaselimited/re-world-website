@@ -95,6 +95,25 @@ The sync also reads the six Rentease categories that make up the Rent menu on th
 publish it in the right Rentease category in Odoo; the next hourly sync picks it up.
 If a rental category can't be read, the current rental file is kept unchanged.
 
+### Categories are discovered automatically
+
+Before syncing, the script reads `sitemap.xml` and crawls every public
+`/shop/category/` page (including nested sub-categories missing from the
+sitemap), so a category you add or publish in Odoo is picked up on the next
+sync without editing `sync-config.json`:
+
+- A discovered category is grouped under its nearest configured family
+  (e.g. a new `RE Parts` sub-category still shows as family "RE Parts"), so
+  the Buy tabs don't multiply.
+- Anything in the Rentease subtree joins the rental fleet. Its tab key is
+  derived from the slug; for a proper tab label/icon, add an entry to
+  `rent_categories` in `sync-config.json` and `CATEGORIES` in `js/rent.js`.
+- Only **published** categories with public pages can be discovered — the
+  ~80 extra categories in the Odoo backend that aren't published never
+  appear on the public site, so there's nothing to sync from them.
+- Discovered (non-configured) categories are non-fatal: if one fails to
+  load, the sync continues; a total product-count collapse still aborts.
+
 ## Near-real-time updates without an API key (js/sync-watch.js)
 
 The site also ships `js/sync-watch.js`, a tiny same-origin watcher that makes

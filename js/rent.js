@@ -26,7 +26,8 @@
     { key: "vertical", label: "Vertical lifts", one: "Vertical mast lift",  icon: "i-mast" },
     { key: "spider",   label: "Spider lifts",   one: "Spider lift",         icon: "i-spider" },
     { key: "deck",     label: "Deck riders",    one: "Deck rider",          icon: "i-scissor" },
-    { key: "climber",  label: "Mast climbers",  one: "Mast climber",        icon: "i-mast" }
+    { key: "climber",  label: "Mast climbers",  one: "Mast climber",        icon: "i-mast" },
+    { key: "truck",    label: "Truck mounted",  one: "Truck mounted boom lift", icon: "i-artic" }
   ];
   const POWER = { electric: "Electric", battery: "Battery", lithium: "Lithium battery", diesel: "Diesel", hybrid: "Hybrid" };
   const BOOM = { articulated: "Articulated", telescopic: "Telescopic" };

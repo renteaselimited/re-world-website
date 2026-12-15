@@ -58,6 +58,7 @@ RENTALS_FILE = ROOT / "js" / "rentals-data.js"
 VERSION_FILE = ROOT / "js" / "sync-version.json"  # For cache busting
 USER_AGENT = "RE-World-site-sync/2.0 (+https://www.re-world.com)"
 PRODUCT_PATH = re.compile(r"^/shop/(?:[^/?#]+/)?([a-z0-9-]+-(\d+))/?$", re.I)
+CATEGORY_PATH = re.compile(r"^/shop/category/[a-z0-9-]+/?$")
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
@@ -398,7 +399,8 @@ def read_rentals(fetcher, config, base_url):
         try:
             listed = read_family(fetcher, category, config["max_pages_per_family"])
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            failures.append(category["name"])
+            if not category.get("auto"):
+                failures.append(category["name"])
             log.error(f"Rent: {category['name']:<17} FAILED: {exc}")
             continue
         for item in listed:
@@ -408,6 +410,95 @@ def read_rentals(fetcher, config, base_url):
         if not failures:
             log.info(f"  Rent: {category['name']:<17} {len(listed):>4} machines")
     return rentals, failures
+
+
+# ---------------------------------------------------------------------------
+# Category discovery: every public shop category, not just the configured ones
+# ---------------------------------------------------------------------------
+def category_meta(doc, url):
+    """Display name and ancestor category urls (root first) from a category page."""
+    title = doc.find(lambda n: "o_wsale_category_title" in n.classes) or doc.find(tag_is("h1"))
+    name = re.sub(r"\s+", " ", title.text()).strip() if title else ""
+    ancestors = []
+    crumbs = doc.find(lambda n: n.tag == "ol" and "breadcrumb" in n.classes)
+    if crumbs:
+        for link in crumbs.find_all(tag_is("a")):
+            path = urllib.parse.urlparse(link.get("href")).path.rstrip("/")
+            if CATEGORY_PATH.match(path):
+                ancestors.append(path)
+    if not name:
+        name = url.rsplit("/", 1)[-1].replace("-", " ").title()
+    return {"name": name, "ancestors": ancestors}
+
+
+def discover_categories(fetcher, workers):
+    """All public shop categories: the sitemap plus category links found on
+    category pages (catches categories missing from the sitemap)."""
+    seeds = set()
+    for path in ("/sitemap.xml", "/shop"):
+        try:
+            seeds.update(url.rstrip("/") for url in re.findall(r"/shop/category/[a-z0-9-]+", fetcher.get(path)))
+        except Exception as exc:
+            log.warning(f"category discovery: {path} failed: {exc}")
+
+    def visit(url):
+        try:
+            doc = parse_html(fetcher.get(url))
+        except Exception as exc:
+            log.warning(f"category discovery: {url} failed: {exc}")
+            return None
+        links = set()
+        for link in doc.find_all(tag_is("a")):
+            path = urllib.parse.urlparse(link.get("href")).path.rstrip("/")
+            if CATEGORY_PATH.match(path):
+                links.add(path)
+        return url, category_meta(doc, url), links
+
+    meta, known, queue = {}, set(seeds), sorted(seeds)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while queue:
+            results = list(pool.map(visit, queue))
+            queue = []
+            for res in results:
+                if res is None:
+                    continue
+                url, m, links = res
+                meta[url] = m
+                for link in sorted(links):
+                    if link not in known:
+                        known.add(link)
+                        queue.append(link)
+    return meta
+
+
+def is_rental_category(url, discovered):
+    """The Rentease subtree is the rental fleet, not the Buy catalogue."""
+    for u in [url] + discovered.get(url, {}).get("ancestors", []):
+        if u.rsplit("/", 1)[-1].startswith("rentease"):
+            return True
+    return False
+
+
+def family_label(url, meta, discovered, configured_names):
+    """Group a discovered category under its nearest configured family, so a
+    new Odoo sub-category lands on the right Buy tab instead of a new one."""
+    fallback = None
+    for anc in reversed(meta.get("ancestors", [])):
+        if anc in configured_names:
+            return configured_names[anc]
+        if anc in discovered and fallback is None:
+            fallback = discovered[anc]["name"]
+    return fallback or meta.get("name") or url.rsplit("/", 1)[-1]
+
+
+def rental_key(url):
+    """Stable fleet-tab key for an auto-discovered rental category."""
+    slug = url.rsplit("/", 1)[-1]
+    if re.fullmatch(r"rentease-\d+", slug):
+        return "rent"
+    slug = re.sub(r"^rentease-", "", slug)
+    slug = re.sub(r"(-lift)?-\d+$", "", slug)
+    return re.sub(r"[^a-z0-9]+", "", slug.lower()) or "other"
 
 
 def unique_ids(products):
@@ -459,14 +550,39 @@ def main():
     fetcher = Fetcher(base, config["request_timeout_seconds"])
     log.info(f"Reading {base} ...")
 
+    # 0. Discover every public category so categories added in Odoo appear
+    #    automatically. Configured entries keep their curated names; discovered
+    #    ones are grouped under their parent family (or the Rentease fleet).
+    discovered = discover_categories(fetcher, config["parallel_requests"])
+    log.info(f"Discovered {len(discovered)} shop categories")
+    configured_names = {f["url"]: f["name"] for f in config["families"]}
+    families = list(config["families"])
+    rent_categories = list(config.get("rent_categories", []))
+    rent_urls = {c["url"] for c in rent_categories}
+    auto_rent = []
+    for url, meta in sorted(discovered.items()):
+        if is_rental_category(url, discovered):
+            if url not in rent_urls:
+                auto_rent.append({"key": rental_key(url), "name": meta["name"], "url": url,
+                                  "ancestors": meta["ancestors"], "auto": True})
+        elif url not in configured_names:
+            families.append({"name": family_label(url, meta, discovered, configured_names),
+                             "url": url, "auto": True})
+    # Children first, roots last: a machine listed in both keeps its specific category.
+    auto_rent.sort(key=lambda c: -len(c["ancestors"]))
+    rent_categories += auto_rent
+
     # 1. Products listed in each family (category) page
     items, failures = {}, []
-    for family in config["families"]:
+    for family in families:
         try:
             listed = read_family(fetcher, family, config["max_pages_per_family"])
             for item in listed:
                 items.setdefault(item["slug"], item)
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if family.get("auto"):
+                log.warning(f"  {family['name']} ({family['url']}) skipped: {exc}")
+                continue
             failures.append(family["name"])
             log.error(f"  {family['name']:<9} FAILED: {exc}")
 
@@ -483,7 +599,7 @@ def main():
     products = unique_ids([to_site_product(item, pages.get(slug), base) for slug, item in items.items()])
 
     # 3. Rental fleet (the Rent menu)
-    rentals, rent_failures = read_rentals(fetcher, config, base)
+    rentals, rent_failures = read_rentals(fetcher, {**config, "rent_categories": rent_categories}, base)
 
     # 4. Blog posts
     news = None

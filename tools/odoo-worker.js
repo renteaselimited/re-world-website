@@ -61,6 +61,7 @@ const RENT_CATEGORIES = [
   { key: "spider", name: "Spider Lift", url: "/shop/category/rentease-spider-lift-79" },
   { key: "deck", name: "Deck Rider Lift", url: "/shop/category/rentease-deck-rider-76" },
   { key: "climber", name: "Mast Climber Lift", url: "/shop/category/rentease-mast-climber-88" },
+  { key: "truck", name: "Truck Mounted Lift", url: "/shop/category/rentease-truck-mounted-lift-89" },
 ];
 const BLOG_FEED = "/blog/resources-32/feed";
 const NEWS_LIMIT = 6;

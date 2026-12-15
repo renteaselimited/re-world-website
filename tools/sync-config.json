@@ -120,6 +120,11 @@
       "key": "climber",
       "name": "Mast Climber Lift",
       "url": "/shop/category/rentease-mast-climber-88"
+    },
+    {
+      "key": "truck",
+      "name": "Truck Mounted Lift",
+      "url": "/shop/category/rentease-truck-mounted-lift-89"
     }
   ],
   "min_rentals": 5
