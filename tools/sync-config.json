@@ -127,5 +127,18 @@
       "url": "/shop/category/rentease-truck-mounted-lift-89"
     }
   ],
-  "min_rentals": 5
+  "min_rentals": 5,
+  "jobs_page": "/jobs",
+  "job_type_default": "Permanent",
+  "default_location": "Navi Mumbai, MH, India",
+  "job_departments": [
+    "Technology",
+    "Marketing",
+    "Finance",
+    "Sales",
+    "Purchase",
+    "Operations",
+    "Human Resources",
+    "Management"
+  ]
 }

@@ -33,7 +33,8 @@
   const imageFor = (machine, section) => IMAGES[`${machine.key}_${section.id}`] || "";
 
   function readParams() {
-    const [page, query = ""] = decodeURIComponent(location.hash.replace(/^#/, "")).split("?");
+    // URLSearchParams decodes each value itself, so a search term containing "&" survives.
+    const [page, query = ""] = location.hash.replace(/^#/, "").split("?");
     return page === "parts" ? Object.fromEntries(new URLSearchParams(query)) : null;
   }
 
@@ -168,10 +169,12 @@
 
   function viewSearch(term) {
     setStep(1);
-    const q = term.toLowerCase();
+    // The manuals say "tire"; visitors (and the placeholder) say "tyre". Treat them as the same word.
+    const norm = (text) => String(text).toLowerCase().replace(/tyre/g, "tire");
+    const q = norm(term);
     const hits = [];
     for (const m of CATALOG) for (const s of m.sections) for (const r of s.rows) {
-      if (r.p.toLowerCase().includes(q) || r.d.toLowerCase().includes(q)) hits.push({ m, s, r });
+      if (norm(r.p).includes(q) || norm(r.d).includes(q)) hits.push({ m, s, r });
     }
     $("#pt-search").value = term;
     root.innerHTML = crumbs(null) + `

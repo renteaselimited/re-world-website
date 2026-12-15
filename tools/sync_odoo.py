@@ -14,6 +14,7 @@ and writes them as data files the HTML site already understands:
     js/products-data.js   -> window.RE_PRODUCTS  (Buy page, product pages, lift finder, compare)
     js/news-data.js       -> window.RE_NEWS      (home page news)
     js/rentals-data.js    -> window.RE_RENTALS   (Rent menu and rental fleet, from the Rentease categories)
+    js/careers-data.js    -> window.RE_CAREERS   (open positions, from the published jobs on Odoo's /jobs page)
 
 Publish/Unpublish behaviour:
 - Only products with "Is Published" = true in Odoo appear on the site
@@ -55,6 +56,7 @@ CONFIG_PATH = ROOT / "tools" / "sync-config.json"
 PRODUCTS_FILE = ROOT / "js" / "products-data.js"
 NEWS_FILE = ROOT / "js" / "news-data.js"
 RENTALS_FILE = ROOT / "js" / "rentals-data.js"
+CAREERS_FILE = ROOT / "js" / "careers-data.js"
 VERSION_FILE = ROOT / "js" / "sync-version.json"  # For cache busting
 USER_AGENT = "RE-World-site-sync/2.0 (+https://www.re-world.com)"
 PRODUCT_PATH = re.compile(r"^/shop/(?:[^/?#]+/)?([a-z0-9-]+-(\d+))/?$", re.I)
@@ -327,6 +329,78 @@ def read_news(xml_text, limit):
         date = (entry.findtext("a:published", default="", namespaces=ns) or entry.findtext("a:updated", default="", namespaces=ns))[:10]
         posts.append({"title": (entry.findtext("a:title", default="", namespaces=ns) or "").strip(), "date": date, "summary": summary, "url": link})
     return posts
+
+
+JOB_DETAIL = re.compile(r"^/jobs/detail/([a-z0-9-]+)/?$", re.I)
+# Used only when a posting doesn't name its department. Order matters: first match wins.
+DEPARTMENT_KEYWORDS = [
+    ("Human Resources", ("recruit", "human resource", "payroll", "talent", " hr ")),
+    ("Sales", ("sales", "business development")),
+    ("Finance", ("accountant", "accounts", "finance", "audit", "tax")),
+    ("Purchase", ("purchas", "procure", "buyer", "vendor")),
+    ("Marketing", ("marketing", "brand", "social media", "content")),
+    ("Technology", ("software", "developer", "web ", "digital", "data ", " it ")),
+    ("Operations", ("technician", "engineer", "depot", "service", "operator", "field", "operations", "fleet", "workshop")),
+    ("Management", ("director", "head of", "chief", "managing", "general manager")),
+]
+
+
+def job_from_page(job_id, doc, config):
+    """One Odoo job posting -> one entry for js/careers-data.js, or None if it can't be read safely."""
+    title_node = doc.find(tag_is("h1"))
+    title = html.unescape(title_node.text()).strip() if title_node else ""
+    if not title:
+        page_title = doc.find(tag_is("title"))
+        title = page_title.text().split("|")[0].strip() if page_title else ""
+    if not title:
+        return None
+    flat = re.sub(r"\s+", " ", doc.text())
+
+    def labelled(name):
+        match = re.search(rf"\b{name}\s*:\s*(.{{2,60}}?)(?=\s+(?:Location|Department|Job Type|Requirements|Qualifications|Description)\s*:|\s*\||$)", flat)
+        return match.group(1).strip() if match else ""
+
+    department = labelled("Department")
+    if department not in config["job_departments"]:
+        lowered = f" {title.lower()} "
+        department = next((name for name, words in DEPARTMENT_KEYWORDS
+                           if any(w in lowered for w in words)), "")
+    if not department:
+        log.warning(f"  job '{title}' skipped: no department it can be filed under")
+        return None
+    requirements = re.search(r"(?:Requirements|Qualifications)\s*:?\s*(.{10,400}?)(?=\s*(?:Apply|Benefits|Share your|$))", flat)
+    meta = doc.find(lambda n: n.tag == "meta" and n.get("name") == "description")
+    return {
+        "id": job_id,
+        "title": title,
+        "department": department,
+        "type": labelled("Job Type") or config.get("job_type_default", "Permanent"),
+        "location": labelled("Location") or config.get("default_location", ""),
+        "description": html.unescape(meta.get("content", "")).strip() if meta else "",
+        "requirements": requirements.group(1).strip() if requirements else "",
+        "openings": 1,
+    }
+
+
+def read_jobs(fetcher, config):
+    """Open positions published on Odoo's Recruitment page (/jobs). Returns [] if none are published."""
+    listing = parse_html(fetcher.get(config.get("jobs_page", "/jobs")))
+    postings = {}
+    for link in listing.find_all(tag_is("a")):
+        match = JOB_DETAIL.match(urllib.parse.urlparse(link.get("href") or "").path)
+        if match:
+            postings.setdefault(match.group(1), f"/jobs/detail/{match.group(1)}")
+
+    def load(item):
+        job_id, path = item
+        try:
+            return job_from_page(job_id, parse_html(fetcher.get(path)), config)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            log.warning(f"  job page failed ({path}): {exc}")
+            return None
+
+    with ThreadPoolExecutor(max_workers=config["parallel_requests"]) as pool:
+        return [job for job in pool.map(load, postings.items()) if job]
 
 
 # ---------------------------------------------------------------------------
@@ -613,6 +687,14 @@ def main():
     except (urllib.error.URLError, TimeoutError, OSError, ET.ParseError) as exc:
         log.error(f"  News FAILED: {exc} (keeping the current news file)")
 
+    # 4c. Open positions (the Careers page)
+    careers = None
+    try:
+        careers = read_jobs(fetcher, config)
+        log.info(f"  Careers: {len(careers):>4} open positions")
+    except (urllib.error.URLError, TimeoutError, OSError, ET.ParseError) as exc:
+        log.error(f"  Careers FAILED: {exc} (keeping the current careers file)")
+
     # 5. Safety checks before overwriting anything
     before = previous_count(PRODUCTS_FILE)
     if len(products) < config["min_products"]:
@@ -634,8 +716,15 @@ def main():
     elif not rentals_ok:
         log.warning("Rental categories incomplete; keeping the current rental file.")
 
+    # Careers: no published jobs, or a read that lost most of them, keeps the current list.
+    before_jobs = previous_count(CAREERS_FILE)
+    careers_ok = bool(careers) and not (before_jobs and len(careers) < before_jobs * (1 - config["max_drop_ratio"]) and not args.force)
+    if careers is not None and not careers_ok:
+        log.warning(f"Careers read gave {len(careers or [])} positions (last time {before_jobs}); keeping the current careers file.")
+
     if args.dry_run:
-        log.info(f"Dry run: would write {len(products)} products, {len(rentals)} rental machines and {len(news or [])} news posts.")
+        log.info(f"Dry run: would write {len(products)} products, {len(rentals)} rental machines, {len(news or [])} news posts "
+                 f"and {len(careers or []) if careers_ok else 'no'} careers positions.")
         return
 
     # Write files
@@ -644,6 +733,8 @@ def main():
     write_js(PRODUCTS_FILE, "RE_PRODUCTS", products, "RE World: products shown on the website (Buy, product pages, lift finder, compare).")
     if news is not None:
         write_js(NEWS_FILE, "RE_NEWS", news, "RE World: latest posts from the Odoo blog, shown on the home page.")
+    if careers_ok:
+        write_js(CAREERS_FILE, "RE_CAREERS", careers, "RE World: open positions shown on the Careers page, from Odoo Recruitment.")
     write_version()
 
     log.info(f"Wrote {len(products)} products" + (f", {len(rentals)} rental machines" if rentals_ok else "") +

@@ -21,6 +21,7 @@
     RE_PRODUCTS: "js/products-data.js",
     RE_RENTALS: "js/rentals-data.js",
     RE_NEWS: "js/news-data.js",
+    RE_CAREERS: "js/careers-data.js",
   };
   const VERSION_URL = "js/sync-version.json";
   const POLL_MS = 60 * 1000;      // check for a new sync once a minute
