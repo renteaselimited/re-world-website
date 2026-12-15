@@ -335,11 +335,15 @@ def read_news(xml_text, limit):
 def to_site_product(item, page, base_url):
     facts = describe(item["name"])
     model = facts["model"]
+    # RE Power family products are always type="power", regardless of name patterns.
+    # Otherwise, leave type empty for products without a clear type so they don't
+    # pollute the type filters (e.g. parts shouldn't show as "power station").
+    product_type = "power" if item["family"] == "RE Power" else facts["type"]
     product = {
         "id": model or item["slug"],
         "name": model or item["name"],
         "family": item["family"],
-        "type": facts["type"] or "power",
+        "type": product_type,
         "power": facts["power"],
         "h": facts["h"],
         "extra": page["specs"] if page else {},
