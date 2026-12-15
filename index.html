@@ -140,6 +140,7 @@
         </li>
         <li class="re-nav__item"><a href="#dealers">Depots &amp; dealers</a></li>
         <li class="re-nav__item"><a href="#safety">Safety hub</a></li>
+        <li class="re-nav__item"><a href="#careers">Careers</a></li>
         <li class="re-nav__item"><a href="#about">Company</a></li>
       </ul>
     </nav>
@@ -686,6 +687,198 @@
 </div>
 
 <!-- =====================================================================
+     PAGE: CAREERS   (Odoo URL: /careers and /jobs)
+     ===================================================================== -->
+<div class="re-page" data-page="careers" data-title="Careers at RE World | Join our team" hidden>
+  <section class="re-hero re-hero--dark">
+    <div class="container">
+      <div class="row g-5 align-items-center">
+        <div class="col-lg-7">
+          <p class="re-eyebrow">Careers</p>
+          <h1 class="re-display">New possibilities.<br>Bold thinking.<br>Real impact.</h1>
+          <p class="re-lead">Build the future of work at height with people who see what's possible—and make it happen.</p>
+          <div class="re-actions">
+            <a class="re-btn re-btn--amber re-btn--lg" href="#careers?s=jobs">View open positions <svg class="re-ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="re-btn re-btn--line re-btn--lg" href="#contact?type=careers">Send us your CV</a>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <dl class="re-ledger">
+            <div><dt>Open positions</dt><dd id="career-count">13</dd></div>
+            <div><dt>Departments</dt><dd>8</dd></div>
+            <div><dt>Locations</dt><dd>3</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="re-section" id="career-departments">
+    <div class="container">
+      <div class="re-section__head"><div><p class="re-eyebrow">Find your place</p><h2 class="re-h2">Different strengths. One shared ambition.</h2></div></div>
+      <p class="re-lead">From building digital experiences to helping customers find the right equipment, there's room to make your mark at RE.</p>
+      <div class="re-dept-grid">
+        <div class="re-dept-card" data-dept="Technology">
+          <svg class="re-dept-card__icon" aria-hidden="true"><use href="#i-power"/></svg>
+          <h3 class="re-h3">Technology</h3>
+          <p>IT systems, software development, digital innovation</p>
+        </div>
+        <div class="re-dept-card" data-dept="Marketing">
+          <svg class="re-dept-card__icon" aria-hidden="true"><use href="#i-power"/></svg>
+          <h3 class="re-h3">Marketing</h3>
+          <p>Brand, campaigns, digital marketing, events</p>
+        </div>
+        <div class="re-dept-card" data-dept="Finance">
+          <svg class="re-dept-card__icon" aria-hidden="true"><use href="#i-power"/></svg>
+          <h3 class="re-h3">Finance</h3>
+          <p>Accounting, financial planning, compliance</p>
+        </div>
+        <div class="re-dept-card" data-dept="Sales">
+          <svg class="re-dept-card__icon" aria-hidden="true"><use href="#i-power"/></svg>
+          <h3 class="re-h3">Sales</h3>
+          <p>B2B sales, business development, account management</p>
+        </div>
+        <div class="re-dept-card" data-dept="Purchase">
+          <svg class="re-dept-card__icon" aria-hidden="true"><use href="#i-power"/></svg>
+          <h3 class="re-h3">Purchase</h3>
+          <p>Procurement, supply chain, vendor management</p>
+        </div>
+        <div class="re-dept-card" data-dept="Operations">
+          <svg class="re-dept-card__icon" aria-hidden="true"><use href="#i-power"/></svg>
+          <h3 class="re-h3">Operations</h3>
+          <p>Depot management, service, fleet operations</p>
+        </div>
+        <div class="re-dept-card" data-dept="Human Resources">
+          <svg class="re-dept-card__icon" aria-hidden="true"><use href="#i-power"/></svg>
+          <h3 class="re-h3">Human Resources</h3>
+          <p>Recruitment, employee relations, training</p>
+        </div>
+        <div class="re-dept-card" data-dept="Management">
+          <svg class="re-dept-card__icon" aria-hidden="true"><use href="#i-power"/></svg>
+          <h3 class="re-h3">Management</h3>
+          <p>Leadership, strategy, operations oversight</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="re-section re-section--tint" id="career-jobs">
+    <div class="container">
+      <div class="re-section__head"><div><p class="re-eyebrow">Open positions</p><h2 class="re-h2">Find your next role</h2></div></div>
+      <div class="row g-4">
+        <div class="col-lg-3">
+          <div class="re-filter-panel" data-re="career-filter">
+            <p class="re-eyebrow">Filter by department</p>
+            <div class="re-dept-filter">
+              <label class="re-check"><input type="radio" name="cdept" value="" checked> All departments</label>
+              <label class="re-check"><input type="radio" name="cdept" value="Technology"> Technology</label>
+              <label class="re-check"><input type="radio" name="cdept" value="Marketing"> Marketing</label>
+              <label class="re-check"><input type="radio" name="cdept" value="Finance"> Finance</label>
+              <label class="re-check"><input type="radio" name="cdept" value="Sales"> Sales</label>
+              <label class="re-check"><input type="radio" name="cdept" value="Purchase"> Purchase</label>
+              <label class="re-check"><input type="radio" name="cdept" value="Operations"> Operations</label>
+              <label class="re-check"><input type="radio" name="cdept" value="Human Resources"> Human Resources</label>
+              <label class="re-check"><input type="radio" name="cdept" value="Management"> Management</label>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-9">
+          <p class="re-catalog__count" id="career-job-count">13 positions</p>
+          <div class="re-job-grid" data-career-jobs></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="re-section">
+    <div class="container">
+      <div class="re-section__head"><div><p class="re-eyebrow">Why join us</p><h2 class="re-h2">More than a workplace</h2></div></div>
+      <p class="re-lead">Good work happens when good people move together. We believe the best ideas come from curiosity, ownership and people who care about the outcome.</p>
+      <div class="row g-4">
+        <div class="col-md-4">
+          <div class="re-card re-card--plain">
+            <h3 class="re-h3">Make it meaningful</h3>
+            <p>Focus on work that improves real experiences. Our equipment helps people work safer and more efficiently at height.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="re-card re-card--plain">
+            <h3 class="re-h3">Stay curious</h3>
+            <p>Ask better questions. Keep finding better ways. We encourage learning and experimentation across all teams.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="re-card re-card--plain">
+            <h3 class="re-h3">Win together</h3>
+            <p>Share ideas, give support and celebrate progress. Success is a team effort at RE.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="re-section re-section--tint">
+    <div class="container">
+      <div class="re-section__head"><div><p class="re-eyebrow">Your growth matters</p><h2 class="re-h2">Start curious. Grow with purpose.</h2></div></div>
+      <div class="row g-5">
+        <div class="col-md-4">
+          <p class="re-eyebrow">01</p>
+          <h3 class="re-h3">Start strong</h3>
+          <p>Get to know our people, our product and the purpose behind your work. Structured onboarding and belonging programs.</p>
+        </div>
+        <div class="col-md-4">
+          <p class="re-eyebrow">02</p>
+          <h3 class="re-h3">Build new skills</h3>
+          <p>Learn through collaboration, hands-on experience and new challenges. Training programs and mentorship available.</p>
+        </div>
+        <div class="col-md-4">
+          <p class="re-eyebrow">03</p>
+          <h3 class="re-h3">Shape what's next</h3>
+          <p>Take ownership, bring ideas forward and make a difference as you grow. Your voice matters here.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="re-section">
+    <div class="container">
+      <div class="re-section__head"><div><p class="re-eyebrow">How we hire</p><h2 class="re-h2">A clear path to what's next</h2></div></div>
+      <p class="re-lead">We want you to feel informed and comfortable at every stage. Here's what the journey typically looks like.</p>
+      <div class="row g-4">
+        <div class="col-md-3">
+          <div class="re-step">
+            <span class="re-step__num">1</span>
+            <h3 class="re-h3">Apply</h3>
+            <p>Share your experience and tell us what excites you about joining RE.</p>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="re-step">
+            <span class="re-step__num">2</span>
+            <h3 class="re-h3">Connect</h3>
+            <p>Meet the team, ask questions and share your perspective in an initial conversation.</p>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="re-step">
+            <span class="re-step__num">3</span>
+            <h3 class="re-h3">Make it happen</h3>
+            <p>If it's a match, we'll talk through the next steps together and discuss the offer.</p>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="re-step">
+            <span class="re-step__num">4</span>
+            <h3 class="re-h3">Explore</h3>
+            <p>Join the team and start your journey with onboarding and your first projects.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- =====================================================================
      PAGE: DEPOTS & DEALERS   (Odoo URL: /find-a-dealer)
      ===================================================================== -->
 <div class="re-page" data-page="dealers" data-title="Depots and dealers | RE World" hidden>
@@ -1051,7 +1244,7 @@
       </div>
       <div class="col-6 col-md-3 col-lg-2">
         <p class="re-footer__h">Company</p>
-        <ul><li><a href="#about">About us</a></li><li><a href="#about?s=news">News</a></li><li><a href="#about?s=careers">Careers</a></li><li><a href="#dealers">Depots and dealers</a></li><li><a href="#safety">Safety hub</a></li></ul>
+        <ul><li><a href="#about">About us</a></li><li><a href="#about?s=news">News</a></li><li><a href="#careers">Careers</a></li><li><a href="#dealers">Depots and dealers</a></li><li><a href="#safety">Safety hub</a></li></ul>
       </div>
       <div class="col-6 col-md-3 col-lg-2">
         <p class="re-footer__h">Contact</p>
@@ -1084,6 +1277,7 @@
 
 <script src="js/products-data.js"></script>
 <script src="js/news-data.js"></script>
+<script src="js/careers-data.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/main.js"></script>
 <script src="js/re-parts-data.js"></script>

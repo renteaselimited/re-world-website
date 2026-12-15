@@ -677,6 +677,61 @@
     document.body.prepend(bar);
   }
 
+  /* ---------- 11. Careers page ---------- */
+  register("career-filter", function (root) {
+    const CAREERS = Array.isArray(window.RE_CAREERS) ? window.RE_CAREERS : [];
+    const jobsGrid = $("[data-career-jobs]", root);
+    const jobCount = $("#career-job-count", root);
+    const deptCards = document.querySelectorAll(".re-dept-card");
+    const filterInputs = $$("input[name='cdept']", root);
+    let currentDept = "";
+
+    function renderJobs(dept) {
+      const filtered = dept ? CAREERS.filter(function (j) { return j.department === dept; }) : CAREERS;
+      jobCount.textContent = filtered.length + " position" + (filtered.length !== 1 ? "s" : "");
+      document.getElementById("career-count").textContent = CAREERS.length;
+      jobsGrid.innerHTML = filtered.map(function (job) {
+        return '<article class="re-job-card">' +
+          '<div class="re-job-card__main">' +
+            '<h3><a href="#contact?type=careers&job=' + esc(job.id) + '">' + esc(job.title) + '</a></h3>' +
+            '<div class="re-job-card__meta">' +
+              '<span>' + esc(job.department) + '</span>' +
+              '<span>' + esc(job.type) + '</span>' +
+              '<span>' + esc(job.location) + '</span>' +
+            '</div>' +
+            '<p class="re-job-card__desc">' + esc(job.description) + '</p>' +
+            '<div class="re-job-card__req"><strong>Requirements:</strong>' + esc(job.requirements) + '</div>' +
+            '<div class="re-job-card__apply"><a class="re-link" href="#contact?type=careers&job=' + esc(job.id) + '">Apply for this role <svg class="re-ico" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>' +
+          '</div>' +
+          '<div class="re-job-card__openings">' + job.openings + ' opening' + (job.openings !== 1 ? 's' : '') + '</div>' +
+        '</article>';
+      }).join("");
+      jobsGrid.classList.remove("is-refresh"); void jobsGrid.offsetWidth; jobsGrid.classList.add("is-refresh");
+    }
+
+    filterInputs.forEach(function (input) {
+      input.addEventListener("change", function () {
+        if (this.checked) {
+          currentDept = this.value;
+          filterInputs.forEach(function (i) { i.checked = i === input; });
+          renderJobs(currentDept);
+        }
+      });
+    });
+
+    deptCards.forEach(function (card) {
+      card.addEventListener("click", function () {
+        const dept = this.dataset.dept;
+        currentDept = dept;
+        filterInputs.forEach(function (i) { i.checked = i.value === dept; });
+        renderJobs(dept);
+        document.getElementById("career-jobs").scrollIntoView({ behavior: "smooth" });
+      });
+    });
+
+    renderJobs("");
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     showDraftNotice();
     renderNews();

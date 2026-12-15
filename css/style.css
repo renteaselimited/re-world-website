@@ -554,4 +554,46 @@ html,body{overflow-x:clip}
 
 /* Filtered grids settle in softly when the list re-renders */
 @keyframes re-grid-in{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------- Careers page ---------- */
+.re-dept-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1.5rem;margin-top:2rem}
+.re-dept-card{background:var(--re-white);border:1px solid var(--re-line);border-radius:var(--re-radius);padding:1.5rem;text-align:center;transition:background .15s,transform .2s ease,box-shadow .2s ease}
+.re-dept-card:hover{background:var(--re-paper-2);transform:translateY(-2px);box-shadow:0 8px 24px -12px rgba(58,57,57,.35)}
+.re-dept-card__icon{width:48px;height:48px;margin:0 auto 1rem;color:var(--re-accent)}
+.re-dept-card h3{margin:0 0 .5rem;font-size:1.1rem}
+.re-dept-card p{margin:0;font-size:.9rem;color:var(--re-steel)}
+
+.re-filter-panel{background:var(--re-white);border:1px solid var(--re-line);border-radius:var(--re-radius);padding:1.25rem;position:sticky;top:calc(var(--re-header-h) + 16px)}
+.re-dept-filter{display:flex;flex-direction:column;gap:.5rem}
+.re-dept-filter label{display:flex;align-items:center;gap:.5rem;cursor:pointer;font-size:.9rem}
+.re-dept-filter input[type=radio]{margin:0}
+
+.re-job-grid{display:grid;gap:1rem}
+.re-job-card{background:var(--re-white);border:1px solid var(--re-line);border-radius:var(--re-radius);padding:1.25rem;display:grid;grid-template-columns:1fr auto;gap:1rem;align-items:start;transition:background .15s}
+.re-job-card:hover{background:var(--re-paper-2)}
+.re-job-card__main h3{margin:0 0 .25rem;font-size:1.1rem}
+.re-job-card__main h3 a{text-decoration:none}
+.re-job-card__meta{display:flex;flex-wrap:wrap;gap:.75rem;margin:.5rem 0;font-size:.85rem;color:var(--re-steel)}
+.re-job-card__meta span{display:flex;align-items:center;gap:.25rem}
+.re-job-card__openings{background:var(--re-accent);color:var(--re-on-accent);padding:.25rem .6rem;border-radius:var(--re-radius);font-size:.8rem;font-weight:600;white-space:nowrap}
+.re-job-card__desc{margin:.75rem 0 0;font-size:.9rem;color:var(--re-ink-2)}
+.re-job-card__req{margin:.5rem 0 0;padding:.5rem;background:var(--re-paper);border-radius:var(--re-radius);font-size:.85rem}
+.re-job-card__req strong{display:block;margin-bottom:.25rem}
+.re-job-card__apply{margin-top:1rem}
+.re-job-card__apply a{display:inline-flex;align-items:center;gap:.5rem;font-size:.9rem;font-weight:600}
+
+.re-step{position:relative;padding-left:3rem}
+.re-step__num{position:absolute;left:0;top:0;width:2rem;height:2rem;background:var(--re-accent);color:var(--re-on-accent);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9rem}
+.re-step h3{margin:0 0 .5rem}
+.re-step p{margin:0;color:var(--re-steel);font-size:.9rem}
+
+@media(max-width:991px){
+  .re-dept-grid{grid-template-columns:repeat(2,1fr)}
+  .re-filter-panel{position:static;margin-bottom:1.5rem}
+  .re-job-card{grid-template-columns:1fr}
+}
+@media(max-width:575px){
+  .re-dept-grid{grid-template-columns:1fr}
+  .re-job-card__meta{flex-direction:column;gap:.5rem}
+}
 .re-grid.is-refresh{animation:re-grid-in .3s ease both}
