@@ -612,6 +612,58 @@ def write_version():
     VERSION_FILE.write_text(json.dumps({"synced_at": stamp, "version": "2.0"}), encoding="utf-8")
 
 
+# ---------------------------------------------------------------------------
+# Photos: copy each product/rental photo into the repo so the site serves it
+# from GitHub Pages instead of hot-linking Odoo. A failed download keeps the
+# Odoo address, and a file is replaced only when its bytes change. Nothing is
+# deleted, so a photo that disappears from Odoo stays in the repo.
+IMAGES_ROOT = ROOT / "images"
+MAX_IMAGE_BYTES = 2_500_000
+IMAGE_EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
+
+
+def fetch_image(url, timeout):
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        kind = (response.headers.get_content_type() or "").lower()
+        data = response.read(MAX_IMAGE_BYTES + 1)
+    if kind not in IMAGE_EXT:
+        raise ValueError(f"not an image ({kind or 'no type'})")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("image too large")
+    return data, IMAGE_EXT[kind]
+
+
+def mirror_images(records, folder, base, timeout, workers):
+    """Download record["image"] into images/<folder>/ and point the record at the copy."""
+    target = IMAGES_ROOT / folder
+    target.mkdir(parents=True, exist_ok=True)
+    origin = urllib.parse.urlparse(base).netloc
+
+    def work(record):
+        url = record.get("image", "")
+        if not url or urllib.parse.urlparse(url).netloc != origin:
+            return record, None
+        try:
+            data, ext = fetch_image(url, timeout)
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            log.warning(f"  photo kept on Odoo for {record.get('id')}: {exc}")
+            return record, None
+        safe = re.sub(r"[^A-Za-z0-9_-]", "_", str(record.get("id") or "item"))
+        path = target / f"{safe}{ext}"
+        if not (path.exists() and path.read_bytes() == data):
+            tmp = path.with_suffix(path.suffix + ".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(path)  # atomic replace: never leaves a half-written photo
+        return record, f"images/{folder}/{path.name}"
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for record, local in pool.map(work, records):
+            if local:
+                record["image"] = local
+    return sum(1 for r in records if str(r.get("image", "")).startswith("images/"))
+
+
 def main():
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -721,6 +773,11 @@ def main():
     careers_ok = bool(careers) and not (before_jobs and len(careers) < before_jobs * (1 - config["max_drop_ratio"]) and not args.force)
     if careers is not None and not careers_ok:
         log.warning(f"Careers read gave {len(careers or [])} positions (last time {before_jobs}); keeping the current careers file.")
+
+    if not args.dry_run:
+        mirrored_p = mirror_images(products, "products", base, config["timeout"] if "timeout" in config else 30, config["parallel_requests"])
+        mirrored_r = mirror_images(rentals, "rentals", base, config["timeout"] if "timeout" in config else 30, config["parallel_requests"]) if rentals_ok else 0
+        log.info(f"  Photos: {mirrored_p} products and {mirrored_r} rentals now served from GitHub")
 
     if args.dry_run:
         log.info(f"Dry run: would write {len(products)} products, {len(rentals)} rental machines, {len(news or [])} news posts "
